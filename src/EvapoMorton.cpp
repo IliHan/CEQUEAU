@@ -27,6 +27,7 @@ EvapoMorton::EvapoMorton()
 //------------------------------------------------------------------
 EvapoMorton::EvapoMorton(int latitudeMoyenneBV, int nbCE, int pasParJour)
                            : Evapo(nbCE, "EvapoMorton"), pasParJour_(pasParJour)
+
 { 
   // TODO New module: Field names of your state variables
   /*** Example
@@ -41,14 +42,17 @@ EvapoMorton::EvapoMorton(int latitudeMoyenneBV, int nbCE, int pasParJour)
   //   meteo.meteoEvapo().at(i)
   // where i is the order of you fields. First i is 0.
   /*** Example
-  nomsChampsMeteo().push_back("rayonnement");
+  nomsChampsMeteo().push_back("Rn");
   ***/
-
+nomChamps_.push_back("Sol");
+nomChamps_.push_back("Nappe");
+nomChamps_.push_back("EauLibre");
+nomChamps_.push_back("Potentielle"); 
 nomsChampsMeteo().push_back("airPressure");
 nomsChampsMeteo().push_back("humidity");
 nomsChampsMeteo().push_back("longwave");
 nomsChampsMeteo().push_back("inShortwave");
-nomsChampsMeteo().push_back("rayonnement");
+nomsChampsMeteo().push_back("Rn");
 nomsChampsMeteo().push_back("vitesseVent");
 }
 
@@ -92,7 +96,7 @@ int EvapoMorton::calculerEvapo(
   float humidity = meteo.meteoEvapo().at(1);;
   float longwave = meteo.meteoEvapo().at(2);;  
   float inShortwave = meteo.meteoEvapo().at(3);;
-  float rayonnement = meteo.meteoEvapo().at(4);;
+  float Rn = meteo.meteoEvapo().at(4);;
   float vitesseVent = meteo.meteoEvapo().at(5);;
 
   float ARR27_coeffPonderation = carreauEntier.calculerCoeffPonderation();
@@ -104,7 +108,7 @@ int EvapoMorton::calculerEvapo(
   float ETRSOL_evapoSol = 0.0f, ETRNAP_evapoNappe = 0.0f, ETRLAC_evapoReelleLac = 0.0f;
 
   if (TJE_tempMoy > 0.0f) {
-    MORTON_evapoPotJour = calculerMorton(TJE_tempMoy, airPressure, rayonnement, humidity, longwave, inShortwave);
+    MORTON_evapoPotJour = calculerMorton(TJE_tempMoy, airPressure, Rn, humidity, longwave, inShortwave);
     float EVNAP_fractionEvapoNappe = params_.fractionEvapoNappe;
 
     ETRLAC_evapoReelleLac = 0.8f * MORTON_evapoPotJour;
@@ -347,7 +351,7 @@ float EvapoMorton::calculerPsychometricConstant(float airPressure) const
 }
 
 /*** Morton (1983) in Barr et al. (1997) ***/
-float EvapoMorton::calculerMorton(float tempMoy, float airPressure, float rayonnement, float humidity, float longwave, float inShortwave) const
+float EvapoMorton::calculerMorton(float tempMoy, float airPressure, float Rn, float humidity, float longwave, float inShortwave) const
 {
 	// Latent heat of vaporisation (MJ
 	float latentHeatVap = 2.501f-0.002361f*(float) tempMoy;
@@ -371,15 +375,19 @@ float EvapoMorton::calculerMorton(float tempMoy, float airPressure, float rayonn
 	float vapPres = (float) humidity/100*satPres;
 
 	// Wind function
-	float psi = 1.98f; // for air temperatures at or above 0.0°C, 
+	float psi = (tempMoy >= 0.0f) ? 1.98f : 2.27f; // for air temperatures at or above 0.0°C 1.98 otherwise 2.27
 
 	// Core equation
-	float slopeSVP = calculerSlopeSatVapPressure((float) tempMoy)*((float) rayonnement);
-	float psyConst = 1;
+	float slopeSVP = calculerSlopeSatVapPressure((float) tempMoy);
+	float psyConst = calculerPsychometricConstant((float) airPressure);
 
 	float M = 1.37f* (float) longwave - 0.394f * (float) inShortwave;
 
-	float ET = (slopeSVP*((2*alpha-1)* (float) rayonnement+2*alpha*M)) / (latentHeatVap*(slopeSVP+psyConst))-
+  // // Barr (1997): M is zero in spring/summer, positive in autumn/winter
+  // if (M < 0.0f) M = 0.0f;
+
+
+	float ET = (slopeSVP*((2*alpha-1)* (float) Rn+2*alpha*M)) / (latentHeatVap*(slopeSVP+psyConst))-
 		(psyConst*psi*(satPres-vapPres))/(latentHeatVap*(slopeSVP+psyConst));
 	float calcul = ET;
 
